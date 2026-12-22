@@ -121,7 +121,7 @@ function trackingState(d){
    return {label,kind:estimate?.minutes>0?'warn':'ok',start:plannedStart(d),found,estimate}}
 
   const start=plannedStart(d);
-  if(start!==null&&Date.now()<start)return {label:'Sõit pole veel alanud (graafiku järgi)',kind:'warn',start,found};
+  if(start!==null&&Date.now()<start)return {label:'Sõit pole veel alanud',kind:'warn',start,found};
   if(!lastGpsTime)return {label:'GPS: ühendamata',kind:'',start,found};
   return {label:'GPS-andmed puuduvad',kind:'',start,found};
 }

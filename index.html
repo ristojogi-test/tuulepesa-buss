@@ -134,7 +134,63 @@ function renderPanel(elementId,items){
  }
 }
 
-function compare(){const lines=[];lines.push('Peatus.ee: '+(peatusError||departures.length+' järgmist väljumist'));lines.push('Ridango: '+(wsError||vehicles.length+' värsket sõidukikirjet'));lines.push('Normaliseerimine: estonia: või 1: eemaldatakse ainult algusest.');lines.push('');for(const d of departures){const route=str(d.trip?.route?.shortName),id=str(d.trip?.gtfsId),sameLine=vehicles.filter(v=>str(v.trip?.routeShortName).toUpperCase()===route.toUpperCase()),exact=matches(d);lines.push(route+' · '+date(secs(d,'scheduledDeparture')));lines.push(' Peatus.ee trip.gtfsId: '+(id||'puudub'));lines.push(' Normaliseeritud: '+(normalized(id)||'puudub'));lines.push(' Ridango sama liini sõidukeid: '+sameLine.length);lines.push(' Sama sõidutunnusega sõidukeid: '+exact.length);const state=trackingState(d);lines.push(' Plaaniline sõidu algus: '+(state.start===null?'ei õnnestunud määrata':date(state.start)));lines.push(' Jälgimise olek: '+state.label);if(state.estimate)lines.push(' GPS-hinnangu kaugus peatustevahelisest sirgest: '+state.estimate.distance+' m; lõik '+state.estimate.segment);else if(exact.length)lines.push(' GPS-hinnang puudub: sõidu peatused või usaldusväärne asukohavaste puudub.');if(exact.length){for(const v of exact){lines.push(' VASTE: '+str(v.trip?.tripId));lines.push(' GPS: '+str(v.position?.latitude)+', '+str(v.position?.longitude)+' | aeg '+str(v.updateTime))}}else{for(const v of sameLine.slice(0,4))lines.push(' Teine sõit: '+str(v.trip?.tripId));lines.push(' Õiget sõitu pole GPS-andmetes tuvastatud.')}lines.push('')}lines.push('Liinide 109, 118, 123, 123A, 127 GPS-kirjed:');for(const l of allowed)lines.push(' '+l+': '+vehicles.filter(v=>str(v.trip?.routeShortName).toUpperCase()===l).length);el('diagnostic').textContent=lines.join('\n')}
+
+function compare(){
+ const lines=[];
+
+ lines.push('Peatus.ee: '+(peatusError||departures.length+' järgmist väljumist'));
+ lines.push('Ridango: '+(wsError||vehicles.length+' värsket sõidukikirjet'));
+ lines.push('Normaliseerimine: estonia: või 1: eemaldatakse ainult algusest.');
+ lines.push('');
+
+ // Raw Ridango data
+ lines.push('========== RIDANGO RAW DATA ==========');
+
+ if(vehicles.length){
+  lines.push('Vehicle object keys:');
+  lines.push(Object.keys(vehicles[0]).join(', '));
+  lines.push('');
+
+  lines.push('First 3 complete vehicle records:');
+
+  for(const v of vehicles.slice(0,3)){
+   lines.push(JSON.stringify(v,null,2));
+   lines.push('--------------------');
+  }
+ }else{
+  lines.push('No vehicles received');
+ }
+
+ // Peatus.ee departure data
+ lines.push('');
+ lines.push('========== PEATUS TRIP DATA ==========');
+
+ for(const d of [...departures,...departures2]){
+  lines.push(JSON.stringify(d,null,2));
+  lines.push('--------------------');
+ }
+
+ // Existing matching diagnostics
+ lines.push('');
+ lines.push('========== MATCHING ==========');
+
+ for(const d of [...departures,...departures2]){
+  const route=str(d.trip?.route?.shortName);
+  const id=str(d.trip?.gtfsId);
+  const sameLine=vehicles.filter(v=>
+   str(v.trip?.routeShortName).toUpperCase()===route.toUpperCase()
+  );
+  const exact=matches(d);
+
+  lines.push(route+' · '+date(secs(d,'scheduledDeparture')));
+  lines.push('Peatus trip ID: '+id);
+  lines.push('Exact matches: '+exact.length);
+  lines.push('Same line matches: '+sameLine.length);
+ }
+
+ el('diagnostic').textContent=lines.join('\n');
+}
+
 
 function outbound(d){const t=tripCache.get(d.trip?.gtfsId)?.data;if(!t)return false;const idx=stopIndexForDeparture(d,t);if(idx<0)return false;return t.stops.slice(idx+1).some(x=>/tabasalu/i.test(str(x.name)))}
 

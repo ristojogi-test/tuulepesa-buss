@@ -101,8 +101,18 @@ function effectiveDeparture(d){
 
 function displayUntil(d){
  const passed=passageState(d);
+
+ // Hide only after GPS confirms that the bus has passed Tuulepesa.
  if(passed)return passed.at+120000;
- return effectiveDeparture(d)+60000;
+
+ // Keep scheduled departures visible for 8 minutes
+ // to accommodate delayed buses without GPS predictions.
+ const scheduled=secs(d,'scheduledDeparture');
+
+ return Math.max(
+  effectiveDeparture(d)+60000,
+  scheduled+8*60000
+ );
 }
 
 function trackingState(d){const passed=passageState(d);if(passed)return {label:'Buss väljunud · GPS järgi möödunud',kind:'ok',start:plannedStart(d),found:[],estimate:null};const found=matches(d);if(found.length){const v=found[0],age=Math.max(0,Math.round((Date.now()-Date.parse(v.updateTime))/1000));if(age>60)return {label:'GPS-andmed vananenud ('+age+' s)',kind:'warn',start:plannedStart(d),found,estimate:null};const estimate=gpsDelay(d,v);return {label:'GPS leitud · '+age+' s tagasi',kind:estimate?.minutes>0?'warn':'ok',start:plannedStart(d),found,estimate}}const start=plannedStart(d);if(start!==null&&Date.now()<start)return {label:'Sõit pole veel alanud',kind:'warn',start,found};if(!lastGpsTime)return {label:'GPS: ühendamata',kind:'',start,found};return {label:'GPS-andmed puuduvad',kind:'',start,found}}

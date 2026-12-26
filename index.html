@@ -61,11 +61,6 @@ h2{font-size:19px;margin:0 0 10px}
 
 <p id="wsstatus" class="footer-note" aria-live="polite">Ühendan GPS-andmetega…</p>
 
-<details open>
-<summary>GPS diagnostic output</summary>
-<div id="diagnostic" class="diagnostic"></div>
-</details>
-
 <p class="footer-note">
 Kellaaeg on sõiduplaanijärgne. Kõrval olev +/− näitab GPS-i või Peatus.ee põhjal hinnatud kõrvalekallet minutites.
 GPS-prognoos eeldab, et ülejäänud teekond läbitakse graafikujärgse ajaga.
@@ -566,82 +561,6 @@ function renderPanel(elementId,items){
   add(row,'div','status '+state.kind,status);
 
  }
-}
-
-function compare(){
- const lines=[];
-
- lines.push('Peatus.ee: '+(peatusError||departures.length+' järgmist väljumist'));
- lines.push('Ridango: '+(wsError||vehicles.length+' värsket sõidukikirjet'));
- lines.push('Normaliseerimine: estonia: või 1: eemaldatakse ainult algusest.');
- lines.push('');
-
- // Raw Ridango data
- lines.push('========== RIDANGO RAW DATA ==========');
-
- if(vehicles.length){
-
-  lines.push('Vehicle object keys:');
-  lines.push(Object.keys(vehicles[0]).join(', '));
-  lines.push('');
-
-  lines.push('First 3 complete vehicle records:');
-
-  for(const v of vehicles.slice(0,3)){
-   lines.push(JSON.stringify(v,null,2));
-   lines.push('--------------------');
-  }
-
- }else{
-  lines.push('No vehicles received');
- }
-
- // Peatus.ee departure data
- lines.push('');
- lines.push('========== PEATUS TRIP DATA ==========');
-
- for(const d of [...departures,...departures2]){
-  lines.push(JSON.stringify(d,null,2));
-  lines.push('--------------------');
- }
-
- // DEBUG: All Ridango vehicles assigned to route 118
- lines.push('');
- lines.push('========== RIDANGO ROUTE 118 CANDIDATES ==========');
-
- const route118=vehicles.filter(v=>
-  String(v.trip?.routeShortName)==='118'
- );
-
- lines.push('Found: '+route118.length);
-
- for(const v of route118){
-  lines.push(JSON.stringify(v,null,2));
-  lines.push('--------------------');
- }
-
- // Existing matching diagnostics
- lines.push('');
- lines.push('========== MATCHING ==========');
-
- for(const d of [...departures,...departures2]){
-
-  const route=str(d.trip?.route?.shortName),
-  id=str(d.trip?.gtfsId);
-
-  const sameLine=vehicles.filter(v=>
-   str(v.trip?.routeShortName).toUpperCase()===route.toUpperCase()
-  );
-
-  const exact=matches(d);
-
-  lines.push(route+' · '+date(secs(d,'scheduledDeparture')));
-  lines.push('Peatus trip ID: '+id);
-  lines.push('Exact matches: '+exact.length);
-  lines.push('Same line matches: '+sameLine.length);
- }
-
- el('diagnostic').textContent=lines.join('\n');
 }
 
 function outbound(d){

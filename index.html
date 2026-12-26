@@ -17,7 +17,9 @@ const query=`{stop(id:"${STOP}"){name stoptimesWithoutPatterns(numberOfDeparture
 const query2=`{stop(id:"${STOP2}"){name stoptimesWithoutPatterns(numberOfDepartures:120,timeRange:86400){serviceDay scheduledDeparture realtimeDeparture realtime headsign trip{gtfsId tripHeadsign route{shortName longName mode}}}}}`;
 const stopOf=d=>d._stop||STOP;
 const str=x=>x==null?'':String(x),date=x=>fmt.format(new Date(x)),secs=(d,key)=>(Number(d.serviceDay)+Number(d[key]))*1000;
-function normalized(id){return str(id).replace(/^(?:estonia|1):/i,'')}
+function normalized(id){
+ return str(id).replace(/^(?:estonia:|1:41_|1:)/i,'');
+}
 function sameTrip(a,b){return Boolean(a&&b&&normalized(a)===normalized(b))}
 function toTallinn(d){const h=str(d.headsign||d.trip?.tripHeadsign).toLowerCase(),ln=str(d.trip?.route?.longName).toLowerCase();return /tallinn|balti jaam|viru|vabaduse väljak/.test(h)||(!h&&/tallinn\s*$/.test(ln))}
 function add(parent,tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;n.textContent=text;parent.append(n);return n}

@@ -33,10 +33,6 @@ h1{font-size:38px;margin:5px 0}
 button{border:0;border-radius:12px;background:#56afff;color:#091c32;font-weight:800;padding:12px;cursor:pointer}
 button:focus-visible,summary:focus-visible{outline:3px solid white}
 button:disabled{opacity:.5}
-details{margin-top:14px}
-summary{cursor:pointer;font-weight:700}
-.diagnostic{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;background:#0c2037;padding:13px;border-radius:12px;margin-top:12px}
-.actions{display:flex;gap:8px;flex-wrap:wrap}
 .notice{font-size:12px;color:#b9d1e7;line-height:1.6}
 a{color:#8bcaff}
 h2{font-size:19px;margin:0 0 10px}
@@ -89,8 +85,6 @@ socket=null,wsError='',peatusError='',lastGpsTime=0,
 passages=new Map(),nextGpsTimer=null,lastGpsRequest=0;
 
 // Persistent delay memory.
-// Key = trip ID + stop ID.
-// Value = last displayed delay and GPS snapshot timestamp.
 let delayMemory=new Map();
 
 const query=`{stop(id:"${STOP}"){name stoptimesWithoutPatterns(numberOfDepartures:120,timeRange:86400){serviceDay scheduledDeparture realtimeDeparture realtime headsign trip{gtfsId tripHeadsign route{shortName longName mode}}}}}`;
@@ -190,7 +184,6 @@ async function ensureTrip(d){
  }finally{
   tripPending.delete(id);
   updateLists();
-  compare();
  }
 }
 
@@ -212,7 +205,6 @@ function stopIndexForDeparture(d,t){
  return best&&best.diff<=120?best.i:-1;
 }
 
-// ETA assumes the bus takes the scheduled remaining travel time to the selected stop.
 function gpsDelay(d,v){
  const cached=tripCache.get(d.trip?.gtfsId);
 
@@ -361,10 +353,8 @@ function effectiveDeparture(d){
 function displayUntil(d){
  const passed=passageState(d);
 
- // Hide only after GPS confirms that the bus has passed Tuulepesa.
  if(passed)return passed.at+120000;
 
- // Keep scheduled departures visible for 20 minutes.
  const scheduled=secs(d,'scheduledDeparture');
 
  return Math.max(
@@ -467,20 +457,13 @@ function renderPanel(elementId,items){
   state=trackingState(d),
   timewrap=add(mid,'div','timewrap','');
 
-  // Always show the published timetable time.
   add(timewrap,'div','time',date(scheduled));
-
-  // ==========================================
-  // PERSISTENT GPS DELAY TRACKING
-  // ==========================================
 
   const key=normalized(d.trip?.gtfsId)+'|'+stopOf(d);
   const passed=passageState(d);
 
-  // Start tracking when the bus is first detected on its route.
   if(!passed && state.found?.length){
 
-   // First detection: initialise at +0.
    if(!delayMemory.has(key)){
 
     delayMemory.set(key,{
@@ -492,8 +475,6 @@ function renderPanel(elementId,items){
 
     const stored=delayMemory.get(key);
 
-    // Update ONLY when a genuinely newer GPS snapshot arrives.
-    // Missing or invalid GPS estimates never erase the stored value.
     if(
      lastGpsTime>stored.gpsTime &&
      state.estimate &&
@@ -512,15 +493,12 @@ function renderPanel(elementId,items){
   let delay=null,
   source='';
 
-  // Once GPS tracking starts, always use the stored delay.
   if(!passed && delayMemory.has(key)){
 
    delay=delayMemory.get(key).minutes;
    source='GPS';
 
   }
-
-  // Before GPS tracking starts, Peatus.ee can provide the delay.
   else if(!passed && d.realtime && Number.isFinite(actual)){
 
    delay=Math.round((actual-scheduled)/60000);
@@ -528,7 +506,6 @@ function renderPanel(elementId,items){
 
   }
 
-  // Display the delay.
   if(delay!==null){
 
    const sign=delay>=0?'+':'−',
@@ -689,7 +666,6 @@ async function load(){
    if(matches(d).length)ensureTrip(d);
 
   updateLists();
-  compare();
 
  }
 }
@@ -734,6 +710,7 @@ function connect(){
  if(document.hidden||socket&&socket.readyState<=1)return;
 
  lastGpsRequest=Date.now();
+
  clearTimeout(nextGpsTimer);
 
  wsError='Ühendan…';
@@ -778,7 +755,6 @@ function connect(){
      Date.now()-Date.parse(v.updateTime)<120000
     );
 
-    // Record the timestamp of this new GPS snapshot.
     lastGpsTime=Date.now();
 
     if(socket?.readyState===WebSocket.OPEN)
@@ -795,12 +771,10 @@ function connect(){
      ' sõidukit (järgmine kontroll '+(gpsInterval()/1000)+' s)';
 
     updateLists();
-    compare();
 
    }catch(err){
 
     wsError='Vigane vastus: '+err.message;
-    compare();
 
    }
 
@@ -809,7 +783,6 @@ function connect(){
   socket.addEventListener('error',()=>{
    wsError='GPS: ühenduse viga';
    el('wsstatus').textContent=wsError;
-   compare();
   });
 
   socket.addEventListener('close',()=>{
@@ -820,13 +793,11 @@ function connect(){
     wsError||
     (lastGpsTime?'GPS viimati uuendatud '+date(lastGpsTime):'Ühendus suleti');
 
-   compare();
   });
 
  }catch(e){
 
   wsError=e.message;
-  compare();
   scheduleGps();
 
  }
@@ -850,7 +821,6 @@ setInterval(()=>{
   el('wsstatus').textContent=wsError;
 
   updateLists();
-  compare();
 
  }
 

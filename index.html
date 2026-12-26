@@ -170,6 +170,21 @@ function compare(){
   lines.push('--------------------');
  }
 
+ // DEBUG: All Ridango vehicles assigned to route 118
+ lines.push('');
+ lines.push('========== RIDANGO ROUTE 118 CANDIDATES ==========');
+
+ const route118 = vehicles.filter(v =>
+  String(v.trip?.routeShortName) === '118'
+ );
+
+ lines.push('Found: ' + route118.length);
+
+ for(const v of route118){
+  lines.push(JSON.stringify(v,null,2));
+  lines.push('--------------------');
+ }
+ 
  // Existing matching diagnostics
  lines.push('');
  lines.push('========== MATCHING ==========');

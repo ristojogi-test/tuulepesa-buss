@@ -18,7 +18,9 @@ const query2=`{stop(id:"${STOP2}"){name stoptimesWithoutPatterns(numberOfDepartu
 const stopOf=d=>d._stop||STOP;
 const str=x=>x==null?'':String(x),date=x=>fmt.format(new Date(x)),secs=(d,key)=>(Number(d.serviceDay)+Number(d[key]))*1000;
 function normalized(id){
- return str(id).replace(/^(?:estonia:|1:41_|1:)/i,'');
+ return str(id)
+   .replace(/^[^:]+:/, '')
+   .replace(/^\d+_/, '');
 }
 function sameTrip(a,b){return Boolean(a&&b&&normalized(a)===normalized(b))}
 function toTallinn(d){const h=str(d.headsign||d.trip?.tripHeadsign).toLowerCase(),ln=str(d.trip?.route?.longName).toLowerCase();return /tallinn|balti jaam|viru|vabaduse väljak/.test(h)||(!h&&/tallinn\s*$/.test(ln))}

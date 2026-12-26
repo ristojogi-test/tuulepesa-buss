@@ -13,27 +13,50 @@
 *{box-sizing:border-box}
 body{margin:0;padding:10px 12px;background:linear-gradient(150deg,#143252,#0a162b);min-height:100vh}
 .wrap{max-width:520px;margin:auto}
-h1{font-size:38px;margin:5px 0}
-.muted{color:#b9d1e7}
+
 .card{background:#172e4a;border:1px solid #345676;border-radius:22px;padding:16px;margin:10px 0}
-.row{display:grid;grid-template-columns:62px 1fr auto;gap:12px;align-items:center;padding:17px 0;border-bottom:1px solid #38516d}
+
+/* Muudetud paigutus: kellaaeg ja hilinemine samal real */
+.row{
+ display:grid;
+ grid-template-columns:62px minmax(0,1fr);
+ gap:8px 12px;
+ align-items:center;
+ padding:17px 0;
+ border-bottom:1px solid #38516d
+}
 .row:last-child{border:0}
+
 .line{background:#3289e7;border-radius:11px;text-align:center;padding:12px 2px;font-weight:800}
+
 .time{font-size:27px;font-weight:800}
-.timewrap{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.timewrap{
+ display:flex;
+ align-items:baseline;
+ gap:9px;
+ flex-wrap:nowrap;
+ white-space:nowrap
+}
+
 .delta{font-size:19px;font-weight:800;white-space:nowrap}
 .delta.late{color:#ffc68b}
 .delta.early{color:#9ee6b6}
 .delta.on-time{color:#c4d8e9}
+
 .small{font-size:12px;color:#c4d8e9}
-.status{font-size:12px;text-align:right;max-width:150px}
+.status{
+ grid-column:2;
+ font-size:12px;
+ text-align:right;
+ max-width:none;
+ width:100%;
+ margin-top:-4px
+}
+
 .ok{color:#9ee6b6}
 .warn{color:#ffc68b}
 .bad{color:#ffb0a8}
-button{border:0;border-radius:12px;background:#56afff;color:#091c32;font-weight:800;padding:12px;cursor:pointer}
-button:focus-visible,summary:focus-visible{outline:3px solid white}
-button:disabled{opacity:.5}
-.notice{font-size:12px;color:#b9d1e7;line-height:1.6}
+
 a{color:#8bcaff}
 h2{font-size:19px;margin:0 0 10px}
 .footer-note{margin:5px 2px;font-size:11px;color:#a9c1d7;line-height:1.4}

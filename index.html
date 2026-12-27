@@ -354,7 +354,8 @@ function gpsDelay(d,v){
 
  const stopIndex=stopIndexForDeparture(d,cached.data);
 
- if(stopIndex<1)return null;
+ // FIX: allow the monitored stop to be the first stop (index 0).
+ if(stopIndex<0)return null;
 
  const lat=Number(v.position?.latitude),
  lon=Number(v.position?.longitude),
@@ -444,6 +445,7 @@ function passageState(d){
 
  const idx=stopIndexForDeparture(d,t);
 
+ // FIX: allow the monitored stop to be the first stop (index 0).
  if(idx<0||idx>=t.stops.length-1)return null;
 
  const a=t.stops[idx],b=t.stops[idx+1],

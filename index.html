@@ -106,16 +106,101 @@ vehicles=[],gpsTimer=null,tripCache=new Map(),tripPending=new Set(),
 socket=null,wsError='',peatusError='',lastGpsTime=0,
 passages=new Map(),nextGpsTimer=null,lastGpsRequest=0;
 
-// Persistent delay memory.
+// Delay memory.
 let delayMemory=new Map();
 
-/*
- FIX:
- Request departures starting 35 minutes before current time.
- This helps retain recently scheduled departures after page reload.
- Applied to BOTH stops.
-*/
+// ============================================
+// SETTINGS
+// ============================================
+
+// How long a departed bus remains visible.
+const PASSAGE_DISPLAY_MS=2*60*1000;
+
+// How long departure confirmations are remembered.
+const PASSAGE_STORAGE_MS=24*60*60*1000;
+
+// Browser storage key.
+const PASSAGE_STORAGE_KEY='tuulepesa_passages_v1';
+
+// ============================================
+// DEPARTURE CONFIRMATION STORAGE
+// ============================================
+
+function passageKey(d){
+ return normalized(d.trip?.gtfsId)+'|'+stopOf(d);
+}
+
+// Load previously confirmed departures after page reload.
+function loadPassages(){
+ try{
+
+  const saved=JSON.parse(
+   localStorage.getItem(PASSAGE_STORAGE_KEY)||'{}'
+  );
+
+  const now=Date.now();
+
+  for(const [key,value] of Object.entries(saved)){
+
+   const at=Number(value);
+
+   if(
+    Number.isFinite(at)&&
+    at<=now+60000&&
+    now-at<PASSAGE_STORAGE_MS
+   ){
+    passages.set(key,{at});
+   }
+
+  }
+
+  savePassages();
+
+ }catch(e){
+  console.warn('Passage storage load failed:',e);
+ }
+}
+
+// Save confirmations to browser storage.
+function savePassages(){
+ try{
+
+  const now=Date.now();
+  const saved={};
+
+  for(const [key,state] of passages.entries()){
+
+   if(
+    Number.isFinite(state.at)&&
+    now-state.at<PASSAGE_STORAGE_MS
+   ){
+    saved[key]=state.at;
+   }else{
+    passages.delete(key);
+   }
+
+  }
+
+  localStorage.setItem(
+   PASSAGE_STORAGE_KEY,
+   JSON.stringify(saved)
+  );
+
+ }catch(e){
+  console.warn('Passage storage save failed:',e);
+ }
+}
+
+// Restore confirmations immediately.
+loadPassages();
+
+// ============================================
+// PEATUS.EE QUERY
+// ============================================
+
+// Request departures starting 35 minutes in the past.
 function buildQuery(stop){
+
  const startTime=Math.floor(Date.now()/1000)-35*60;
 
  return `{
@@ -339,10 +424,17 @@ function gpsDelay(d,v){
  };
 }
 
-function passageState(d){
- const id=normalized(d.trip?.gtfsId),
- existing=passages.get(id+'|'+stopOf(d));
+// ============================================
+// GPS PASSAGE DETECTION
+// ============================================
 
+function passageState(d){
+
+ const key=passageKey(d);
+ const existing=passages.get(key);
+
+ // A previously confirmed departure remains confirmed
+ // even after GPS disconnects or page reloads.
  if(existing)return existing;
 
  const v=matches(d)[0],
@@ -381,12 +473,21 @@ function passageState(d){
 
  if(fraction<0.12||fraction>1.1||distance>90||fromStop<80)return null;
 
- const state={at:stamp};
+ // Use detection time, not GPS update time.
+ // This guarantees a full 2-minute display period.
+ const state={at:Date.now()};
 
- passages.set(id+'|'+stopOf(d),state);
+ passages.set(key,state);
+
+ // Persist immediately.
+ savePassages();
 
  return state;
 }
+
+// ============================================
+// DEPARTURE TIME AND DISPLAY
+// ============================================
 
 function effectiveDeparture(d){
  const v=matches(d)[0];
@@ -407,7 +508,8 @@ function effectiveDeparture(d){
 function displayUntil(d){
  const passed=passageState(d);
 
- if(passed)return passed.at+120000;
+ // Keep departed bus visible for exactly 2 minutes.
+ if(passed)return passed.at+PASSAGE_DISPLAY_MS;
 
  const scheduled=secs(d,'scheduledDeparture');
 
@@ -422,7 +524,7 @@ function trackingState(d){
 
  if(passed)
   return {
-   label:'Buss väljunud · GPS järgi möödunud',
+   label:'BUSS VÄLJUNUD · GPS KINNITATUD',
    kind:'ok',
    start:plannedStart(d),
    found:[],
@@ -482,6 +584,10 @@ function trackingState(d){
  };
 }
 
+// ============================================
+// RENDERING
+// ============================================
+
 function render(){
  renderPanel('list',departures);
  renderPanel('list2',departures2);
@@ -513,7 +619,7 @@ function renderPanel(elementId,items){
 
   add(timewrap,'div','time',date(scheduled));
 
-  const key=normalized(d.trip?.gtfsId)+'|'+stopOf(d);
+  const key=passageKey(d);
   const passed=passageState(d);
 
   if(!passed && state.found?.length){
@@ -547,6 +653,7 @@ function renderPanel(elementId,items){
   let delay=null,
   source='';
 
+  // Do not display delay after confirmed departure.
   if(!passed && delayMemory.has(key)){
 
    delay=delayMemory.get(key).minutes;
@@ -579,7 +686,10 @@ function renderPanel(elementId,items){
 
   let status=state.label;
 
-  if(source==='GPS' && state.estimate){
+  if(passed){
+   status='BUSS VÄLJUNUD · GPS KINNITATUD';
+  }
+  else if(source==='GPS' && state.estimate){
    status='GPS prognoos: '+date(state.estimate.estimatedArrival);
   }
   else if(source==='GPS'){
@@ -594,6 +704,10 @@ function renderPanel(elementId,items){
  }
 }
 
+// ============================================
+// SECOND STOP: TABASALU DIRECTION
+// ============================================
+
 function outbound(d){
  const t=tripCache.get(d.trip?.gtfsId)?.data;
 
@@ -605,6 +719,10 @@ function outbound(d){
 
  return t.stops.slice(idx+1).some(x=>/tabasalu/i.test(str(x.name)));
 }
+
+// ============================================
+// UPDATE LISTS
+// ============================================
 
 function updateLists(){
  const now=Date.now();
@@ -621,6 +739,10 @@ function updateLists(){
 
  render();
 }
+
+// ============================================
+// LOAD SECOND STOP
+// ============================================
 
 async function loadSecond(){
  try{
@@ -669,6 +791,10 @@ async function loadSecond(){
 
  }
 }
+
+// ============================================
+// LOAD FIRST STOP
+// ============================================
 
 async function load(){
  peatusError='';
@@ -724,6 +850,10 @@ async function load(){
  }
 }
 
+// ============================================
+// GPS UPDATE INTERVAL
+// ============================================
+
 function gpsInterval(){
  const now=Date.now();
  let seconds=60;
@@ -759,6 +889,10 @@ function scheduleGps(){
   if(!document.hidden)connect();
  },delay);
 }
+
+// ============================================
+// RIDANGO GPS CONNECTION
+// ============================================
 
 function connect(){
  if(document.hidden||socket&&socket.readyState<=1)return;
@@ -857,10 +991,15 @@ function connect(){
  }
 }
 
+// ============================================
+// START
+// ============================================
+
 load();
 loadSecond();
 connect();
 
+// Refresh timetable every minute.
 setInterval(()=>{
 
  if(document.hidden)return;
@@ -880,6 +1019,7 @@ setInterval(()=>{
 
 },60000);
 
+// Refresh when returning to the page.
 document.addEventListener('visibilitychange',()=>{
 
  if(document.hidden){
@@ -891,6 +1031,8 @@ document.addEventListener('visibilitychange',()=>{
 
  }else{
 
+  // Previously confirmed departures are already restored
+  // from localStorage and remain available here.
   load();
   loadSecond();
   connect();

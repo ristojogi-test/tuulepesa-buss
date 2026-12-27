@@ -16,7 +16,6 @@ body{margin:0;padding:10px 12px;background:linear-gradient(150deg,#143252,#0a162
 
 .card{background:#172e4a;border:1px solid #345676;border-radius:22px;padding:16px;margin:10px 0}
 
-/* Muudetud paigutus: kellaaeg ja hilinemine samal real */
 .row{
  display:grid;
  grid-template-columns:62px minmax(0,1fr);
@@ -110,9 +109,41 @@ passages=new Map(),nextGpsTimer=null,lastGpsRequest=0;
 // Persistent delay memory.
 let delayMemory=new Map();
 
-const query=`{stop(id:"${STOP}"){name stoptimesWithoutPatterns(numberOfDepartures:120,timeRange:86400){serviceDay scheduledDeparture realtimeDeparture realtime headsign trip{gtfsId tripHeadsign route{shortName longName mode}}}}}`;
+/*
+ FIX:
+ Request departures starting 35 minutes before current time.
+ This helps retain recently scheduled departures after page reload.
+ Applied to BOTH stops.
+*/
+function buildQuery(stop){
+ const startTime=Math.floor(Date.now()/1000)-35*60;
 
-const query2=`{stop(id:"${STOP2}"){name stoptimesWithoutPatterns(numberOfDepartures:120,timeRange:86400){serviceDay scheduledDeparture realtimeDeparture realtime headsign trip{gtfsId tripHeadsign route{shortName longName mode}}}}}`;
+ return `{
+  stop(id:"${stop}"){
+   name
+   stoptimesWithoutPatterns(
+    numberOfDepartures:120,
+    startTime:${startTime},
+    timeRange:86400
+   ){
+    serviceDay
+    scheduledDeparture
+    realtimeDeparture
+    realtime
+    headsign
+    trip{
+     gtfsId
+     tripHeadsign
+     route{
+      shortName
+      longName
+      mode
+     }
+    }
+   }
+  }
+ }`;
+}
 
 const stopOf=d=>d._stop||STOP;
 const str=x=>x==null?'':String(x);
@@ -597,7 +628,7 @@ async function loadSecond(){
   const res=await fetch(API,{
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({query:query2}),
+   body:JSON.stringify({query:buildQuery(STOP2)}),
    cache:'no-store'
   });
 
@@ -647,7 +678,7 @@ async function load(){
   const res=await fetch(API,{
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({query}),
+   body:JSON.stringify({query:buildQuery(STOP)}),
    cache:'no-store'
   });
 

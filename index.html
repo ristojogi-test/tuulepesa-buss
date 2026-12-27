@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="et">
 <head>
@@ -7,15 +6,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#10233e">
 <title>Tuulepesa bussid</title>
-
 <style>
 :root{font-family:system-ui,-apple-system,sans-serif;color:#f3f8ff;background:#0b1930}
 *{box-sizing:border-box}
 body{margin:0;padding:10px 12px;background:linear-gradient(150deg,#143252,#0a162b);min-height:100vh}
 .wrap{max-width:520px;margin:auto}
-
 .card{background:#172e4a;border:1px solid #345676;border-radius:22px;padding:16px;margin:10px 0}
-
 .row{
  display:grid;
  grid-template-columns:62px minmax(0,1fr);
@@ -25,9 +21,7 @@ body{margin:0;padding:10px 12px;background:linear-gradient(150deg,#143252,#0a162
  border-bottom:1px solid #38516d
 }
 .row:last-child{border:0}
-
 .line{background:#3289e7;border-radius:11px;text-align:center;padding:12px 2px;font-weight:800}
-
 .time{font-size:27px;font-weight:800}
 .timewrap{
  display:flex;
@@ -36,12 +30,10 @@ body{margin:0;padding:10px 12px;background:linear-gradient(150deg,#143252,#0a162
  flex-wrap:nowrap;
  white-space:nowrap
 }
-
 .delta{font-size:19px;font-weight:800;white-space:nowrap}
 .delta.late{color:#ffc68b}
 .delta.early{color:#9ee6b6}
 .delta.on-time{color:#c4d8e9}
-
 .small{font-size:12px;color:#c4d8e9}
 .status{
  grid-column:2;
@@ -51,99 +43,70 @@ body{margin:0;padding:10px 12px;background:linear-gradient(150deg,#143252,#0a162
  width:100%;
  margin-top:-4px
 }
-
 .ok{color:#9ee6b6}
 .warn{color:#ffc68b}
 .bad{color:#ffb0a8}
-
 a{color:#8bcaff}
 h2{font-size:19px;margin:0 0 10px}
 .footer-note{margin:5px 2px;font-size:11px;color:#a9c1d7;line-height:1.4}
 </style>
 </head>
-
 <body>
 <main class="wrap">
-
 <section class="card">
 <h2>Tuulepesa · Tallinna suunas</h2>
 <div class="small">Peatus 21575-1 <span id="updated" style="float:right">Laadin…</span></div>
 <div id="list" aria-live="polite">Laadin sõiduplaani…</div>
 </section>
-
 <section class="card">
 <h2>Vabaduse väljak · Tabasalu suunas</h2>
 <div class="small">Peatus 12404-1 <span id="updated2" style="float:right">Laadin…</span></div>
 <div id="list2" aria-live="polite">Laadin sõiduplaani…</div>
 </section>
-
 <p id="wsstatus" class="footer-note" aria-live="polite">Ühendan GPS-andmetega…</p>
-
 <p class="footer-note">
 Kellaaeg on sõiduplaanijärgne. Kõrval olev +/− näitab GPS-i või Peatus.ee põhjal hinnatud kõrvalekallet minutites.
 GPS-prognoos eeldab, et ülejäänud teekond läbitakse graafikujärgse ajaga.
 Allikad: <a href="https://peatus.ee/">Peatus.ee</a> ja Ridango.
 </p>
-
 </main>
-
 <script>
 (()=>{'use strict';
-
 const STOP='estonia:4681',
 STOP2='estonia:161983',
 API='https://api.peatus.ee/routing/v1/routers/estonia/index/graphql',
 WS='wss://wmb-public-api-peutk.eu-prod.ridango.cloud/ws/tenant/2/vehicle/locations';
-
 const allowed=new Set(['109','118','123','123A','127']);
 const allowed2=new Set(['109','118','118A','123','123A','127']);
-
 const el=id=>document.getElementById(id),
 fmt=new Intl.DateTimeFormat('et-EE',{timeZone:'Europe/Tallinn',hour:'2-digit',minute:'2-digit',hour12:false});
-
 let candidates=[],departures=[],candidates2=[],departures2=[],
 vehicles=[],gpsTimer=null,tripCache=new Map(),tripPending=new Set(),
 socket=null,wsError='',peatusError='',lastGpsTime=0,
 passages=new Map(),nextGpsTimer=null,lastGpsRequest=0;
-
-// Delay memory.
 let delayMemory=new Map();
-
 // ============================================
 // SETTINGS
 // ============================================
-
-// How long a departed bus remains visible.
 const PASSAGE_DISPLAY_MS=2*60*1000;
-
-// How long departure confirmations are remembered.
 const PASSAGE_STORAGE_MS=24*60*60*1000;
-
-// Browser storage key.
 const PASSAGE_STORAGE_KEY='tuulepesa_passages_v1';
-
+// Maximum time after scheduled departure without GPS confirmation.
+const MAX_DEPARTURE_WINDOW_MS=8*60*1000;
 // ============================================
 // DEPARTURE CONFIRMATION STORAGE
 // ============================================
-
 function passageKey(d){
  return normalized(d.trip?.gtfsId)+'|'+stopOf(d);
 }
-
-// Load previously confirmed departures after page reload.
 function loadPassages(){
  try{
-
   const saved=JSON.parse(
    localStorage.getItem(PASSAGE_STORAGE_KEY)||'{}'
   );
-
   const now=Date.now();
-
   for(const [key,value] of Object.entries(saved)){
-
    const at=Number(value);
-
    if(
     Number.isFinite(at)&&
     at<=now+60000&&
@@ -151,25 +114,17 @@ function loadPassages(){
    ){
     passages.set(key,{at});
    }
-
   }
-
   savePassages();
-
  }catch(e){
   console.warn('Passage storage load failed:',e);
  }
 }
-
-// Save confirmations to browser storage.
 function savePassages(){
  try{
-
   const now=Date.now();
   const saved={};
-
   for(const [key,state] of passages.entries()){
-
    if(
     Number.isFinite(state.at)&&
     now-state.at<PASSAGE_STORAGE_MS
@@ -178,31 +133,21 @@ function savePassages(){
    }else{
     passages.delete(key);
    }
-
   }
-
   localStorage.setItem(
    PASSAGE_STORAGE_KEY,
    JSON.stringify(saved)
   );
-
  }catch(e){
   console.warn('Passage storage save failed:',e);
  }
 }
-
-// Restore confirmations immediately.
 loadPassages();
-
 // ============================================
 // PEATUS.EE QUERY
 // ============================================
-
-// Request departures starting 35 minutes in the past.
 function buildQuery(stop){
-
  const startTime=Math.floor(Date.now()/1000)-35*60;
-
  return `{
   stop(id:"${stop}"){
    name
@@ -229,30 +174,24 @@ function buildQuery(stop){
   }
  }`;
 }
-
 const stopOf=d=>d._stop||STOP;
 const str=x=>x==null?'':String(x);
 const date=x=>fmt.format(new Date(x));
 const secs=(d,key)=>(Number(d.serviceDay)+Number(d[key]))*1000;
-
 function normalized(id){
  return str(id)
    .replace(/^[^:]+:/, '')
    .replace(/^\d+_/, '');
 }
-
 function sameTrip(a,b){
  return Boolean(a&&b&&normalized(a)===normalized(b));
 }
-
 function toTallinn(d){
  const h=str(d.headsign||d.trip?.tripHeadsign).toLowerCase(),
  ln=str(d.trip?.route?.longName).toLowerCase();
-
  return /tallinn|balti jaam|viru|vabaduse väljak/.test(h)||
  (!h&&/tallinn\s*$/.test(ln));
 }
-
 function add(parent,tag,cls,text){
  const n=document.createElement(tag);
  if(cls)n.className=cls;
@@ -260,163 +199,107 @@ function add(parent,tag,cls,text){
  parent.append(n);
  return n;
 }
-
 function matches(d){
  const id=d.trip?.gtfsId;
  return vehicles.filter(v=>sameTrip(id,v.trip?.tripId));
 }
-
 function plannedStart(d){
  const id=normalized(d.trip?.gtfsId),
  m=id.match(/-(?:IB|OB)-(\d{2})(\d{2})-/);
-
  if(!m)return null;
-
  const hour=Number(m[1]),
  minute=Number(m[2]),
  day=Number(d.serviceDay);
-
  if(!Number.isFinite(day)||hour>29||minute>59)return null;
-
  let start=(day+hour*3600+minute*60)*1000;
  const dep=secs(d,'scheduledDeparture');
-
  if(start>dep+60000)start-=86400000;
  if(dep-start>86400000)return null;
-
  return start;
 }
-
 async function ensureTrip(d){
  const id=d.trip?.gtfsId;
-
  if(!id||tripCache.has(id)||tripPending.has(id))return;
-
  tripPending.add(id);
-
  try{
   const q='query($id:String!){trip(id:$id){stops{name lat lon gtfsId} stoptimes{scheduledDeparture scheduledArrival}}}';
-
   const res=await fetch(API,{
    method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({query:q,variables:{id}}),
    cache:'no-store'
   });
-
   if(!res.ok)throw Error('HTTP '+res.status);
-
   const j=await res.json();
-
   if(j.errors?.length)throw Error(j.errors[0].message);
-
   const t=j.data?.trip;
-
   if(!t||!Array.isArray(t.stops)||!Array.isArray(t.stoptimes)||t.stops.length!==t.stoptimes.length)
    throw Error('Peatuste ajad puuduvad');
-
   tripCache.set(id,{data:t});
-
  }catch(e){
   tripCache.set(id,{error:e.message});
-
  }finally{
   tripPending.delete(id);
   updateLists();
  }
 }
-
 function stopIndexForDeparture(d,t){
  const target=stopOf(d),
  expected=Number(d.scheduledDeparture);
-
  const indices=t.stops
   .map((x,i)=>str(x.gtfsId)===target?i:-1)
   .filter(i=>i>=0);
-
  if(!indices.length)return -1;
  if(indices.length===1)return indices[0];
-
  const best=indices
   .map(i=>({i,diff:Math.abs(Number(t.stoptimes[i]?.scheduledDeparture)-expected)}))
   .sort((a,b)=>a.diff-b.diff)[0];
-
  return best&&best.diff<=120?best.i:-1;
 }
-
 function gpsDelay(d,v){
  const cached=tripCache.get(d.trip?.gtfsId);
-
  if(!cached?.data)return null;
-
  const stops=cached.data.stops,
  times=cached.data.stoptimes;
-
  const stopIndex=stopIndexForDeparture(d,cached.data);
-
- // FIX: allow the monitored stop to be the first stop (index 0).
  if(stopIndex<0)return null;
-
  const lat=Number(v.position?.latitude),
  lon=Number(v.position?.longitude),
  stamp=Date.parse(v.updateTime);
-
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>60000)
   return null;
-
  const rad=Math.PI/180,
  scaleX=111320*Math.cos(lat*rad),
  scaleY=111320;
-
  let best=null;
-
  for(let i=0;i<stopIndex;i++){
-
   const a=stops[i],b=stops[i+1];
-
   if(!a||!b)continue;
-
   const ax=(Number(a.lon)-lon)*scaleX,
   ay=(Number(a.lat)-lat)*scaleY,
   bx=(Number(b.lon)-lon)*scaleX,
   by=(Number(b.lat)-lat)*scaleY;
-
   const dx=bx-ax,dy=by-ay,
   length2=dx*dx+dy*dy;
-
   if(!Number.isFinite(length2)||length2<2500)continue;
-
   const rawFraction=-(ax*dx+ay*dy)/length2;
-
   if(rawFraction < -0.05 || rawFraction > 1.05)continue;
-
   const fraction=Math.max(0,Math.min(1,rawFraction));
-
   const distance=Math.hypot(ax+fraction*dx,ay+fraction*dy);
-
   const from=Number(times[i]?.scheduledDeparture),
   to=Number(times[i+1]?.scheduledArrival);
-
   if(!Number.isFinite(from)||!Number.isFinite(to)||to<from||to-from>1800)continue;
-
   if(!best||distance<best.distance)
    best={distance,scheduled:from+fraction*(to-from),segment:i};
  }
-
  if(!best||best.distance>90)return null;
-
  const scheduledAtPosition=(Number(d.serviceDay)+best.scheduled)*1000,
  scheduledAtStop=secs(d,'scheduledDeparture');
-
  const remaining=scheduledAtStop-scheduledAtPosition;
-
  if(remaining<0)return null;
-
  const estimatedArrival=stamp+remaining;
  const minutes=(estimatedArrival-scheduledAtStop)/60000;
-
  if(Math.abs(minutes)>25)return null;
-
  return {
   minutes:Math.round(minutes),
   estimatedArrival,
@@ -424,106 +307,85 @@ function gpsDelay(d,v){
   segment:best.segment
  };
 }
-
 // ============================================
 // GPS PASSAGE DETECTION
 // ============================================
-
 function passageState(d){
-
  const key=passageKey(d);
  const existing=passages.get(key);
-
- // A previously confirmed departure remains confirmed
- // even after GPS disconnects or page reloads.
  if(existing)return existing;
-
  const v=matches(d)[0],
  t=tripCache.get(d.trip?.gtfsId)?.data;
-
  if(!v||!t)return null;
-
  const idx=stopIndexForDeparture(d,t);
-
- // FIX: allow the monitored stop to be the first stop (index 0).
  if(idx<0||idx>=t.stops.length-1)return null;
-
  const a=t.stops[idx],b=t.stops[idx+1],
  lat=Number(v.position?.latitude),
  lon=Number(v.position?.longitude),
  stamp=Date.parse(v.updateTime);
-
  if(!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>60000)
   return null;
-
  const scaleX=111320*Math.cos(lat*Math.PI/180),
  scaleY=111320;
-
  const ax=(Number(a.lon)-lon)*scaleX,
  ay=(Number(a.lat)-lat)*scaleY,
  bx=(Number(b.lon)-lon)*scaleX,
  by=(Number(b.lat)-lat)*scaleY;
-
  const dx=bx-ax,dy=by-ay,
  len2=dx*dx+dy*dy;
-
  if(!Number.isFinite(len2)||len2<10000)return null;
-
  const fraction=-(ax*dx+ay*dy)/len2,
  distance=Math.hypot(ax+fraction*dx,ay+fraction*dy),
  fromStop=Math.hypot(ax,ay);
-
  if(fraction<0.12||fraction>1.1||distance>90||fromStop<80)return null;
-
- // Use detection time, not GPS update time.
- // This guarantees a full 2-minute display period.
  const state={at:Date.now()};
-
  passages.set(key,state);
-
- // Persist immediately.
  savePassages();
-
  return state;
 }
-
 // ============================================
 // DEPARTURE TIME AND DISPLAY
 // ============================================
-
 function effectiveDeparture(d){
  const v=matches(d)[0];
-
  if(v){
   const est=gpsDelay(d,v);
   if(est&&Number.isFinite(est.estimatedArrival))return est.estimatedArrival;
  }
-
  if(d.realtime){
   const rt=secs(d,'realtimeDeparture');
   if(Number.isFinite(rt))return rt;
  }
-
  return secs(d,'scheduledDeparture');
 }
-
+// FIXED DISPLAY WINDOW
 function displayUntil(d){
+ const now=Date.now();
+ // GPS-confirmed departure: retain for 2 minutes.
  const passed=passageState(d);
-
- // Keep departed bus visible for exactly 2 minutes.
- if(passed)return passed.at+PASSAGE_DISPLAY_MS;
-
+ if(passed){
+  return passed.at+PASSAGE_DISPLAY_MS;
+ }
  const scheduled=secs(d,'scheduledDeparture');
-
- return Math.max(
-  effectiveDeparture(d)+60000,
-  scheduled+20*60000
- );
+ // Default maximum: 8 minutes after scheduled departure.
+ const maxScheduledWindow=
+  scheduled+MAX_DEPARTURE_WINDOW_MS;
+ // Only fresh Peatus.ee realtime information may extend this.
+ // Remembered GPS delay is deliberately excluded.
+ let realtimeLimit=scheduled;
+ if(d.realtime){
+  const actual=secs(d,'realtimeDeparture');
+  if(
+   Number.isFinite(actual)&&
+   actual>scheduled
+  ){
+   realtimeLimit=actual+2*60*1000;
+  }
+ }
+ return Math.max(maxScheduledWindow,realtimeLimit);
 }
-
 function trackingState(d){
  const passed=passageState(d);
-
  if(passed)
   return {
    label:'BUSS VÄLJUNUD · GPS KINNITATUD',
@@ -532,14 +394,10 @@ function trackingState(d){
    found:[],
    estimate:null
   };
-
  const found=matches(d);
-
  if(found.length){
-
   const v=found[0],
   age=Math.max(0,Math.round((Date.now()-Date.parse(v.updateTime))/1000));
-
   if(age>60)
    return {
     label:'GPS-andmed vananenud ('+age+' s)',
@@ -548,9 +406,7 @@ function trackingState(d){
     found,
     estimate:null
    };
-
   const estimate=gpsDelay(d,v);
-
   return {
    label:'GPS leitud · '+age+' s tagasi',
    kind:estimate?.minutes>0?'warn':'ok',
@@ -559,9 +415,7 @@ function trackingState(d){
    estimate
   };
  }
-
  const start=plannedStart(d);
-
  if(start!==null&&Date.now()<start)
   return {
    label:'Sõit pole veel alanud',
@@ -569,7 +423,6 @@ function trackingState(d){
    start,
    found
   };
-
  if(!lastGpsTime)
   return {
    label:'GPS: ühendamata',
@@ -577,7 +430,6 @@ function trackingState(d){
    start,
    found
   };
-
  return {
   label:'GPS-andmed puuduvad',
   kind:'',
@@ -585,109 +437,76 @@ function trackingState(d){
   found
  };
 }
-
 // ============================================
 // RENDERING
 // ============================================
-
 function render(){
  renderPanel('list',departures);
  renderPanel('list2',departures2);
 }
-
 function renderPanel(elementId,items){
  const box=el(elementId);
-
  box.replaceChildren();
-
  if(!items.length){
   add(box,'p','small',peatusError||'Järgmisi väljumisi ei leitud.');
   return;
  }
-
  for(const d of items){
-
   const row=add(box,'div','row','');
-
   const line=str(d.trip?.route?.shortName),
   scheduled=secs(d,'scheduledDeparture'),
   actual=secs(d,'realtimeDeparture');
-
   add(row,'div','line',line);
-
   const mid=add(row,'div','',''),
   state=trackingState(d),
   timewrap=add(mid,'div','timewrap','');
-
   add(timewrap,'div','time',date(scheduled));
-
   const key=passageKey(d);
   const passed=passageState(d);
-
   if(!passed && state.found?.length){
-
    if(!delayMemory.has(key)){
-
     delayMemory.set(key,{
      minutes:0,
      gpsTime:lastGpsTime
     });
-
    }else{
-
     const stored=delayMemory.get(key);
-
     if(
      lastGpsTime>stored.gpsTime &&
      state.estimate &&
      Number.isFinite(state.estimate.minutes)
     ){
-
      delayMemory.set(key,{
       minutes:state.estimate.minutes,
       gpsTime:lastGpsTime
      });
-
     }
    }
   }
-
   let delay=null,
   source='';
-
-  // Do not display delay after confirmed departure.
   if(!passed && delayMemory.has(key)){
-
    delay=delayMemory.get(key).minutes;
    source='GPS';
-
   }
   else if(!passed && d.realtime && Number.isFinite(actual)){
-
    delay=Math.round((actual-scheduled)/60000);
    source='Peatus.ee';
-
   }
-
   if(delay!==null){
-
    const sign=delay>=0?'+':'−',
    cls=delay>0?'late':delay<0?'early':'on-time';
-
    const badge=add(
     timewrap,
     'span',
     'delta '+cls,
     sign+Math.abs(delay)
    );
-
    badge.title=source==='GPS'
     ?'Viimane GPS-põhine hinnang (säilitatakse uuenduste vahel)'
     :'Peatus.ee reaalaja väljumisinfo';
   }
-
   let status=state.label;
-
   if(passed){
    status='BUSS VÄLJUNUD · GPS KINNITATUD';
   }
@@ -700,76 +519,54 @@ function renderPanel(elementId,items){
   else if(source==='Peatus.ee'){
    status='Peatus.ee reaalaja hinnang';
   }
-
   add(row,'div','status '+state.kind,status);
-
  }
 }
-
 // ============================================
 // SECOND STOP: TABASALU DIRECTION
 // ============================================
-
 function outbound(d){
  const t=tripCache.get(d.trip?.gtfsId)?.data;
-
  if(!t)return false;
-
  const idx=stopIndexForDeparture(d,t);
-
  if(idx<0)return false;
-
  return t.stops.slice(idx+1).some(x=>/tabasalu/i.test(str(x.name)));
 }
-
 // ============================================
 // UPDATE LISTS
 // ============================================
-
 function updateLists(){
  const now=Date.now();
-
  departures=candidates
   .filter(d=>displayUntil(d)>now)
   .sort((a,b)=>effectiveDeparture(a)-effectiveDeparture(b))
   .slice(0,2);
-
  departures2=candidates2
   .filter(d=>outbound(d)&&displayUntil(d)>now)
   .sort((a,b)=>effectiveDeparture(a)-effectiveDeparture(b))
   .slice(0,2);
-
  render();
 }
-
 // ============================================
 // LOAD SECOND STOP
 // ============================================
-
 async function loadSecond(){
  try{
-
   const res=await fetch(API,{
    method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({query:buildQuery(STOP2)}),
    cache:'no-store'
   });
-
   if(!res.ok)throw Error('HTTP '+res.status);
-
   const j=await res.json();
-
   if(j.errors?.length)throw Error(j.errors[0].message);
   if(!j.data?.stop)throw Error('Peatust ei leitud');
-
   const now=Date.now(),known=new Map();
-
   for(const d of [...candidates2,...(j.data.stop.stoptimesWithoutPatterns||[])]){
    d._stop=STOP2;
    known.set(str(d.trip?.gtfsId)+'|'+secs(d,'scheduledDeparture'),d);
   }
-
   candidates2=[...known.values()]
    .filter(d=>
     d.trip?.route?.mode==='BUS'&&
@@ -779,50 +576,34 @@ async function loadSecond(){
    )
    .sort((a,b)=>effectiveDeparture(a)-effectiveDeparture(b))
    .slice(0,60);
-
   for(const d of candidates2)ensureTrip(d);
-
   updateLists();
-
   el('updated2').textContent='Uuendatud '+date(Date.now());
-
  }catch(e){
-
   el('updated2').textContent='Viga: '+e.message;
   render();
-
  }
 }
-
 // ============================================
 // LOAD FIRST STOP
 // ============================================
-
 async function load(){
  peatusError='';
-
  try{
-
   const res=await fetch(API,{
    method:'POST',
    headers:{'Content-Type':'application/json'},
    body:JSON.stringify({query:buildQuery(STOP)}),
    cache:'no-store'
   });
-
   if(!res.ok)throw Error('HTTP '+res.status);
-
   const j=await res.json();
-
   if(j.errors?.length)throw Error(j.errors[0].message);
   if(!j.data?.stop)throw Error('Peatust ei leitud');
-
   const now=Date.now(),known=new Map();
-
   for(const d of [...candidates,...(j.data.stop.stoptimesWithoutPatterns||[])]){
    known.set(str(d.trip?.gtfsId)+'|'+secs(d,'scheduledDeparture'),d);
   }
-
   candidates=[...known.values()]
    .filter(d=>
     d.trip?.route?.mode==='BUS'&&
@@ -833,109 +614,74 @@ async function load(){
    )
    .sort((a,b)=>effectiveDeparture(a)-effectiveDeparture(b))
    .slice(0,40);
-
   el('updated').textContent='Uuendatud '+date(Date.now());
-
  }catch(e){
-
   peatusError='Päring ebaõnnestus: '+e.message;
   candidates=[];
   el('updated').textContent='Viga';
-
  }finally{
-
   for(const d of [...candidates,...candidates2])
    if(matches(d).length)ensureTrip(d);
-
   updateLists();
-
  }
 }
-
 // ============================================
 // GPS UPDATE INTERVAL
 // ============================================
-
 function gpsInterval(){
  const now=Date.now();
  let seconds=60;
-
  for(const d of [...departures,...departures2]){
-
   if(passageState(d))continue;
-
   const until=(effectiveDeparture(d)-now)/60000;
-
   if(until<=3){
    seconds=15;
    break;
   }
-
   if(until<=10)seconds=Math.min(seconds,30);
  }
-
  return seconds*1000;
 }
-
 function scheduleGps(){
  clearTimeout(nextGpsTimer);
-
  if(document.hidden)return;
-
  const delay=Math.max(
   1000,
   gpsInterval()-(Date.now()-lastGpsRequest)
  );
-
  nextGpsTimer=setTimeout(()=>{
   if(!document.hidden)connect();
  },delay);
 }
-
 // ============================================
 // RIDANGO GPS CONNECTION
 // ============================================
-
 function connect(){
  if(document.hidden||socket&&socket.readyState<=1)return;
-
  lastGpsRequest=Date.now();
-
  clearTimeout(nextGpsTimer);
-
  wsError='Ühendan…';
  el('wsstatus').textContent=wsError;
-
  try{
-
   socket=new WebSocket(WS);
   const thisSocket=socket;
-
   clearTimeout(gpsTimer);
-
   gpsTimer=setTimeout(()=>{
    if(thisSocket.readyState<=1)thisSocket.close();
   },15000);
-
   socket.addEventListener('open',()=>{
    wsError='';
    el('wsstatus').textContent='Ühendatud; ootan GPS-andmeid';
-
    socket.send(JSON.stringify({
     regionId:2,
     topLeftCoordinates:{longitude:0,latitude:180},
     bottomRightCoordinates:{longitude:180,latitude:-180}
    }));
   });
-
   socket.addEventListener('message',e=>{
-
    try{
-
     const j=JSON.parse(e.data);
-
     if(!Array.isArray(j))return;
-
     vehicles=j.filter(v=>
      v&&
      v.trip&&
@@ -944,105 +690,66 @@ function connect(){
      Date.now()-Date.parse(v.updateTime)>=-30000&&
      Date.now()-Date.parse(v.updateTime)<120000
     );
-
     lastGpsTime=Date.now();
-
     if(socket?.readyState===WebSocket.OPEN)
      socket.close(1000,'Snapshot received');
-
     for(const d of [...candidates,...candidates2])
      if(matches(d).length)ensureTrip(d);
-
     wsError='';
-
     el('wsstatus').textContent=
      'GPS uuendatud '+date(lastGpsTime)+
      ' · '+vehicles.length+
      ' sõidukit (järgmine kontroll '+(gpsInterval()/1000)+' s)';
-
     updateLists();
-
    }catch(err){
-
     wsError='Vigane vastus: '+err.message;
-
    }
-
   });
-
   socket.addEventListener('error',()=>{
    wsError='GPS: ühenduse viga';
    el('wsstatus').textContent=wsError;
   });
-
   socket.addEventListener('close',()=>{
    clearTimeout(gpsTimer);
    scheduleGps();
-
    el('wsstatus').textContent=
     wsError||
     (lastGpsTime?'GPS viimati uuendatud '+date(lastGpsTime):'Ühendus suleti');
-
   });
-
  }catch(e){
-
   wsError=e.message;
   scheduleGps();
-
  }
 }
-
 // ============================================
 // START
 // ============================================
-
 load();
 loadSecond();
 connect();
-
 // Refresh timetable every minute.
 setInterval(()=>{
-
  if(document.hidden)return;
-
  Promise.all([load(),loadSecond()]).then(()=>scheduleGps());
-
  if(lastGpsTime&&Date.now()-lastGpsTime>120000){
-
   vehicles=[];
   wsError='GPS-andmed aegunud';
-
   el('wsstatus').textContent=wsError;
-
   updateLists();
-
  }
-
 },60000);
-
 // Refresh when returning to the page.
 document.addEventListener('visibilitychange',()=>{
-
  if(document.hidden){
-
   clearTimeout(nextGpsTimer);
-
   if(socket&&socket.readyState<=1)
    socket.close();
-
  }else{
-
-  // Previously confirmed departures are already restored
-  // from localStorage and remain available here.
   load();
   loadSecond();
   connect();
-
  }
-
 });
-
 })();
 </script>
 </body>

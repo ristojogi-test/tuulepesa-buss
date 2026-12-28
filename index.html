@@ -310,39 +310,104 @@ function gpsDelay(d,v){
 // ============================================
 // GPS PASSAGE DETECTION
 // ============================================
+
 function passageState(d){
  const key=passageKey(d);
  const existing=passages.get(key);
  if(existing)return existing;
- const v=matches(d)[0],
- t=tripCache.get(d.trip?.gtfsId)?.data;
+
+ const v=matches(d)[0];
+ const t=tripCache.get(d.trip?.gtfsId)?.data;
+
  if(!v||!t)return null;
+
  const idx=stopIndexForDeparture(d,t);
+
  if(idx<0||idx>=t.stops.length-1)return null;
- const a=t.stops[idx],b=t.stops[idx+1],
- lat=Number(v.position?.latitude),
- lon=Number(v.position?.longitude),
- stamp=Date.parse(v.updateTime);
- if(!Number.isFinite(lat)||!Number.isFinite(lon)||!Number.isFinite(stamp)||Math.abs(Date.now()-stamp)>60000)
-  return null;
- const scaleX=111320*Math.cos(lat*Math.PI/180),
- scaleY=111320;
- const ax=(Number(a.lon)-lon)*scaleX,
- ay=(Number(a.lat)-lat)*scaleY,
- bx=(Number(b.lon)-lon)*scaleX,
- by=(Number(b.lat)-lat)*scaleY;
- const dx=bx-ax,dy=by-ay,
- len2=dx*dx+dy*dy;
- if(!Number.isFinite(len2)||len2<10000)return null;
- const fraction=-(ax*dx+ay*dy)/len2,
- distance=Math.hypot(ax+fraction*dx,ay+fraction*dy),
- fromStop=Math.hypot(ax,ay);
- if(fraction<0.12||fraction>1.1||distance>90||fromStop<80)return null;
- const state={at:Date.now()};
+
+ const lat=Number(v.position?.latitude);
+ const lon=Number(v.position?.longitude);
+ const stamp=Date.parse(v.updateTime);
+
+ if(
+  !Number.isFinite(lat)||
+  !Number.isFinite(lon)||
+  !Number.isFinite(stamp)||
+  Math.abs(Date.now()-stamp)>120000
+ )return null;
+
+ const scaleX=111320*Math.cos(lat*Math.PI/180);
+ const scaleY=111320;
+
+ let best=null;
+
+ // Kontrollime kogu marsruuti, mitte ainult
+ // esimest teelõiku pärast Tuulepesa.
+ for(let i=0;i<t.stops.length-1;i++){
+
+  const a=t.stops[i];
+  const b=t.stops[i+1];
+
+  if(!a||!b)continue;
+
+  const ax=(Number(a.lon)-lon)*scaleX;
+  const ay=(Number(a.lat)-lat)*scaleY;
+
+  const bx=(Number(b.lon)-lon)*scaleX;
+  const by=(Number(b.lat)-lat)*scaleY;
+
+  const dx=bx-ax;
+  const dy=by-ay;
+  const len2=dx*dx+dy*dy;
+
+  if(!Number.isFinite(len2)||len2<10000)continue;
+
+  const fraction=-(ax*dx+ay*dy)/len2;
+
+  if(fraction<0||fraction>1.1)continue;
+
+  const distance=Math.hypot(
+   ax+fraction*dx,
+   ay+fraction*dy
+  );
+
+  if(!Number.isFinite(distance))continue;
+
+  if(!best||distance<best.distance){
+   best={
+    distance,
+    segment:i,
+    fraction,
+    fromStop:Math.hypot(ax,ay)
+   };
+  }
+ }
+
+ // GPS peab paiknema marsruudil.
+ if(!best||best.distance>90)return null;
+
+ // Buss peab olema jõudnud vähemalt Tuulepesast
+ // järgmisele teelõigule.
+ const departed=
+  best.segment>idx||
+  (
+   best.segment===idx&&
+   best.fraction>=0.12&&
+   best.fromStop>=80
+  );
+
+ if(!departed)return null;
+
+ const state={
+  at:Date.now()
+ };
+
  passages.set(key,state);
  savePassages();
+
  return state;
 }
+
 // ============================================
 // DEPARTURE TIME AND DISPLAY
 // ============================================
